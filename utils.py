@@ -74,7 +74,7 @@ def remove_unused_params(model):
             delattr(model, name)  # Dynamically remove the unused layer
     return model
     
-    
+
 def set_seed(seed: int = 42, device="cuda"):
     random.seed(seed)
     np.random.seed(seed)
@@ -86,15 +86,39 @@ def set_seed(seed: int = 42, device="cuda"):
         torch.backends.cudnn.benchmark = False
         torch.use_deterministic_algorithms(True, warn_only=True)
 
-
-
-
+ 
 class RMSNorm(nn.Module):
-    def __init__(self, dim, eps=1e-8):
+    def __init__(self, dim: int, eps: float = 1e-8):
         super().__init__()
         self.eps = eps
         self.scale = nn.Parameter(torch.ones(dim))
 
     def forward(self, x):
+        # x: (B, dim)
         rms = x.pow(2).mean(dim=-1, keepdim=True).sqrt()
-        return self.scale * (x / (rms + self.eps))
+        x_norm = x / (rms + self.eps)
+        return self.scale * x_norm
+
+        
+class MMNorm(nn.Module):
+    def __init__(self, grid_min=-2.0, grid_max=2.0):
+        super().__init__()
+        self.grid_min = grid_min
+        self.grid_max = grid_max
+        self.eps = 1e-8
+
+    def forward(self, x):
+        x_norm = (x - x.min()) / (x.max() - x.min() + self.eps)
+        x_norm = x_norm * (self.grid_max - self.grid_min) + self.grid_min
+        return x_norm
+
+def get_activation(name):
+    funcs = {
+        "relu": nn.ReLU, "gelu": nn.GELU, "silu": nn.SiLU,
+        "elu": nn.ELU, "selu": nn.SELU, "tanh": nn.Tanh,
+        "softplus": nn.Softplus, "identity": nn.Identity, "none": nn.Identity,
+    }
+    name = name.lower()
+    if name not in funcs:
+        raise ValueError(f"Unknown activation: {name}")
+    return funcs[name]()
